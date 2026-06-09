@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 TOKEN = os.environ.get("ARBITRAGE_BOT_TOKEN", "")
 CHAT_ID = None
 MIN_MARGIN = 1.0
-CURRENCIES = ["KZT", "AED", "TRY", "INR"]
+CURRENCIES = ["KZT"]
 
 async def send_message(session, text):
     if not CHAT_ID:
