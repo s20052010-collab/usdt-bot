@@ -3,30 +3,30 @@ import aiohttp
 import logging
 import os
 from datetime import datetime
- 
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
- 
+
 TOKEN = os.environ.get("ARBITRAGE_BOT_TOKEN", "")
 CHAT_ID = None
 MIN_MARGIN = 1.0
 CURRENCIES = ["KZT"]
- 
+
 # ═══════════════════════════════════════
 # ФИЛЬТРЫ ПРОДАВЦОВ (у кого покупаем USDT)
 # ═══════════════════════════════════════
-SELLER_MIN_TRADES = 500          # Минимум сделок
+SELLER_MIN_TRADES = 50          # Минимум сделок
 SELLER_MIN_COMPLETION = 98.0     # Минимальный рейтинг %
 SELLER_MIN_LIMIT = 10000         # Лимит от (KZT) — продавец должен принимать от 10,000 KZT
- 
+
 # ═══════════════════════════════════════
 # ФИЛЬТРЫ ПОКУПАТЕЛЕЙ (кому продаём USDT)
 # ═══════════════════════════════════════
-BUYER_MIN_TRADES = 300           # Минимум сделок
+BUYER_MIN_TRADES = 30           # Минимум сделок
 BUYER_MIN_COMPLETION = 98.0      # Минимальный рейтинг %
 BUYER_MAX_MIN_LIMIT = 500000     # Минимальный лимит покупателя не выше 500,000 KZT
- 
- 
+
+
 async def send_message(session, text):
     if not CHAT_ID:
         return
@@ -39,8 +39,8 @@ async def send_message(session, text):
         })
     except Exception as e:
         logger.error(f"Send error: {e}")
- 
- 
+
+
 async def get_updates(session, offset=0):
     url = f"https://api.telegram.org/bot{TOKEN}/getUpdates"
     try:
@@ -49,8 +49,8 @@ async def get_updates(session, offset=0):
             return data.get("result", [])
     except:
         return []
- 
- 
+
+
 async def get_binance_buy(session, fiat):
     """
     Покупаем USDT — ищем продавца.
@@ -80,7 +80,7 @@ async def get_binance_buy(session, fiat):
                     month_trades = int(advertiser.get("monthOrderCount", 0))
                     completion = float(advertiser.get("monthFinishRate", 0)) * 100
                     nick = advertiser.get("nickName", "?")
- 
+
                     if price <= 0:
                         continue
                     # Лимит: продавец принимает от ≤ SELLER_MIN_LIMIT KZT
@@ -93,17 +93,17 @@ async def get_binance_buy(session, fiat):
                         continue
                     if completion < SELLER_MIN_COMPLETION:
                         continue
- 
+
                     filtered.append((price, nick, month_trades, round(completion, 1)))
- 
+
                 if filtered:
                     filtered.sort(key=lambda x: x[0])  # Минимальная цена первой
                     return filtered[0]
     except Exception as e:
         logger.error(f"Buy {fiat}: {e}")
     return None, None, None, None
- 
- 
+
+
 async def get_binance_sell(session, fiat):
     """
     Продаём USDT — ищем покупателя.
@@ -132,7 +132,7 @@ async def get_binance_sell(session, fiat):
                     month_trades = int(advertiser.get("monthOrderCount", 0))
                     completion = float(advertiser.get("monthFinishRate", 0)) * 100
                     nick = advertiser.get("nickName", "?")
- 
+
                     if price <= 0:
                         continue
                     # Минимальный лимит покупателя не выше BUYER_MAX_MIN_LIMIT
@@ -145,17 +145,17 @@ async def get_binance_sell(session, fiat):
                         continue
                     if completion < BUYER_MIN_COMPLETION:
                         continue
- 
+
                     filtered.append((price, nick, month_trades, round(completion, 1)))
- 
+
                 if filtered:
                     filtered.sort(key=lambda x: x[0], reverse=True)  # Максимальная цена первой
                     return filtered[0]
     except Exception as e:
         logger.error(f"Sell {fiat}: {e}")
     return None, None, None, None
- 
- 
+
+
 async def scan(session):
     results = []
     for fiat in CURRENCIES:
@@ -163,13 +163,13 @@ async def scan(session):
         await asyncio.sleep(1)
         sell_price, sell_nick, sell_trades, sell_completion = await get_binance_sell(session, fiat)
         await asyncio.sleep(1)
- 
+
         if not buy_price or not sell_price:
             continue
- 
+
         gross = ((sell_price - buy_price) / buy_price) * 100
         net = gross - 0.6  # комиссии ~0.6%
- 
+
         results.append({
             "fiat": fiat,
             "buy": buy_price,
@@ -184,10 +184,10 @@ async def scan(session):
             "sell_trades": sell_trades,
             "sell_completion": sell_completion,
         })
- 
+
     return results
- 
- 
+
+
 def format_rates(results):
     text = f"📊 *КУРСЫ USDT — {datetime.now().strftime('%H:%M')}*\n"
     text += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -198,8 +198,8 @@ def format_rates(results):
         text += f"  📤 Продать: `{r['sell']}`\n"
         text += f"  💰 Чистая маржа: *{r['net']}%*\n\n"
     return text
- 
- 
+
+
 def format_signal(r):
     profit_1000 = round((r["sell"] - r["buy"]) * 1000 * 0.994, 2)
     profit_100 = round((r["sell"] - r["buy"]) * 100 * 0.994, 2)
@@ -221,12 +221,12 @@ def format_signal(r):
         f"⚠️ Жди реального зачисления!\n\n"
         f"🕐 {datetime.now().strftime('%H:%M:%S %d.%m.%Y')}"
     )
- 
- 
+
+
 HELP_TEXT = """
 🤖 *USDT АРБИТРАЖ МОНИТОР*
 ━━━━━━━━━━━━━━━━━━━━━━
- 
+
 Команды:
 /start — запустить мониторинг
 /scan — сканировать сейчас
@@ -234,32 +234,32 @@ HELP_TEXT = """
 /filters — текущие фильтры
 /safety — правила безопасности
 /help — помощь
- 
+
 Бот мониторит Binance P2P каждые 5 минут.
 Присылает сигнал когда маржа ≥1%.
 """
- 
+
 SAFETY_TEXT = """
 🛡 *ПРАВИЛА БЕЗОПАСНОСТИ*
 ━━━━━━━━━━━━━━━━━━━━━━
- 
+
 ✅ ВСЕГДА:
 • Ждать реального зачисления в банке
 • Проверять имя отправителя = имя на бирже
 • Работать только через escrow биржи
- 
+
 ❌ НИКОГДА:
 • Не отпускать USDT по скрину
 • Не принимать деньги от третьих лиц
 • Не делать сделки в Telegram
- 
+
 ⚠️ ЛИМИТЫ:
 • Неделя 1: 1 сделка/день, до 200 USDT
 • Неделя 2: до 2 сделок, до 500 USDT
 • После 20+ сделок — масштабировать
 """
- 
- 
+
+
 def filters_text():
     return (
         f"⚙️ *ТЕКУЩИЕ ФИЛЬТРЫ*\n"
@@ -273,12 +273,12 @@ def filters_text():
         f"   • Рейтинг: {BUYER_MIN_COMPLETION}%+\n"
         f"   • Мин. лимит не выше: {BUYER_MAX_MIN_LIMIT:,} KZT\n"
     )
- 
- 
+
+
 async def handle_command(session, text):
     global CHAT_ID
     cmd = text.strip().lower()
- 
+
     if cmd == "/start":
         await send_message(session,
             "✅ *Мониторинг запущен!*\n\n"
@@ -286,7 +286,7 @@ async def handle_command(session, text):
             "Пришлю сигнал когда маржа ≥1%\n\n"
             + filters_text()
         )
- 
+
     elif cmd == "/scan":
         await send_message(session, "🔍 Сканирую... подожди 30 сек")
         results = await scan(session)
@@ -307,7 +307,7 @@ async def handle_command(session, text):
                 f"Лучшая маржа: {max(r['net'] for r in results):.2f}%\n"
                 "Продолжаю мониторинг каждые 5 минут."
             )
- 
+
     elif cmd == "/rates":
         await send_message(session, "📊 Получаю курсы...")
         results = await scan(session)
@@ -315,17 +315,17 @@ async def handle_command(session, text):
             await send_message(session, format_rates(results))
         else:
             await send_message(session, "❌ Не удалось получить данные.")
- 
+
     elif cmd == "/filters":
         await send_message(session, filters_text())
- 
+
     elif cmd == "/safety":
         await send_message(session, SAFETY_TEXT)
- 
+
     elif cmd == "/help":
         await send_message(session, HELP_TEXT)
- 
- 
+
+
 async def polling_loop(session):
     offset = 0
     while True:
@@ -340,8 +340,8 @@ async def polling_loop(session):
                 if text.startswith("/"):
                     await handle_command(session, text)
         await asyncio.sleep(1)
- 
- 
+
+
 async def monitor_loop(session):
     await asyncio.sleep(30)
     while True:
@@ -358,13 +358,13 @@ async def monitor_loop(session):
             except Exception as e:
                 logger.error(f"Monitor error: {e}")
         await asyncio.sleep(300)
- 
- 
+
+
 async def main():
     if not TOKEN:
         logger.error("TOKEN не установлен!")
         return
- 
+
     logger.info(
         f"Бот запущен | "
         f"Продавцы: {SELLER_MIN_TRADES}+ сделок, {SELLER_MIN_COMPLETION}%+, от {SELLER_MIN_LIMIT:,} KZT | "
@@ -376,7 +376,8 @@ async def main():
             polling_loop(session),
             monitor_loop(session)
         )
- 
- 
+
+
 if __name__ == "__main__":
+    asyncio.run(main())
     asyncio.run(main())
